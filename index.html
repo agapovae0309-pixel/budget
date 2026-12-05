@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Наш бюджет</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root {
+            --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #8e8e93;
+            --green: #34c759; --red: #ff3b30; --primary: #007aff; --border: #e5e5ea;
+            --input-bg: #f2f2f7;
+        }
+        [data-theme="dark"] {
+            --bg: #000000; --card: #1c1c1e; --text: #ffffff; --sub: #8e8e93;
+            --green: #30d158; --red: #ff453a; --primary: #0a84ff; --border: #38383a;
+            --input-bg: #2c2c2e;
+        }
+        [data-theme="pink"] {
+            --bg: #fff0f5; --card: #ffffff; --text: #000000; --sub: #8e8e93;
+            --green: #34c759; --red: #ff3b30; --primary: #ff2d55; --border: #ffe4e9;
+            --input-bg: #fff0f5;
+        }
+        [data-theme="pink-dark"] {
+            --bg: #1a1114; --card: #2a1a20; --text: #ffffff; --sub: #a08e93;
+            --green: #30d158; --red: #ff453a; --primary: #ff375f; --border: #4a2a35;
+            --input-bg: #2a1a20;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 0; padding-bottom: 40px; transition: background 0.3s, color 0.3s; }
+        .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0 16px; }
+        .header h1 { font-size: 28px; margin: 0; font-weight: 800; letter-spacing: -0.5px; }
+        .icon-btn { background: var(--card); border: none; border-radius: 50%; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+
+        .card-group { background: var(--card); border-radius: 16px; margin-bottom: 24px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.02); }
+        .card-inner { padding: 16px; }
+        .card-title { font-size: 13px; color: var(--sub); text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 8px; }
+        .balance-val { font-size: 32px; font-weight: 800; letter-spacing: -1px; }
+        .balance-val.positive { color: var(--green); }
+        .balance-val.negative { color: var(--red); }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .grid-2 .card-group { margin-bottom: 0; }
+        
+        .btn { display: flex; align-items: center; justify-content: center; padding: 16px; border: none; border-radius: 14px; font-size: 17px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; width: 100%; }
+        .btn:active { opacity: 0.7; }
+        .btn-green { background: var(--green); color: white; }
+        .btn-red { background: var(--red); color: white; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-text { background: transparent; color: var(--primary); margin-top: 8px; font-size: 16px; }
+        .btn-small { width: auto; padding: 8px 16px; font-size: 14px; border-radius: 10px; }
+
+        .chart-container { position: relative; height: 240px; width: 100%; padding: 10px; }
+
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border); }
+        .list-item:last-child { border-bottom: none; }
+        .list-item-info h4 { margin: 0 0 4px 0; font-size: 17px; font-weight: 600; }
+        .list-item-info p { margin: 0; font-size: 14px; color: var(--sub); }
+        .list-item-val { font-size: 17px; font-weight: 700; text-align: right; }
+        
+        .progress-bg { height: 6px; background: var(--border); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--primary); border-radius: 3px; }
+
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin: 32px 0 16px; }
+        .section-title { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
+
+        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); z-index: 100; display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+        .overlay.active { opacity: 1; pointer-events: auto; }
+        .modal { background: var(--card); width: 100%; max-width: 600px; border-radius: 24px 24px 0 0; padding: 24px; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); max-height: 90vh; overflow-y: auto; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+        .overlay.active .modal { transform: translateY(0); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+        .modal-header h2 { margin: 0; font-size: 22px; font-weight: 700; }
+        .close-btn { background: #e5e5ea; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; color: #8e8e93; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        [data-theme="dark"] .close-btn, [data-theme="pink-dark"] .close-btn { background: #38383a; color: #8e8e93; }
+
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--sub); margin-bottom: 8px; text-transform: uppercase; }
+        .form-group input, .form-group select { width: 100%; padding: 16px; border: none; border-radius: 12px; font-size: 17px; background: var(--input-bg); color: var(--text); -webkit-appearance: none; font-family: inherit; }
+        .form-group input:focus, .form-group select:focus { outline: 2px solid var(--primary); }
+        .form-group input[type="color"] { padding: 0; border: none; width: 100%; height: 50px; border-radius: 12px; cursor: pointer; }
+
+        .hidden { display: none !important; }
+        .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+        .tab { flex: 1; text-align: center; padding: 10px; background: var(--input-bg); border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--sub); transition: 0.2s; }
+        .tab.active { background: var(--primary); color: white; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1 id="app-title">Наш бюджет</h1>
+        <button class="icon-btn" onclick="openModal('modal-settings')">⚙️</button>
+    </div>
+
+    <div class="grid-2">
+        <div class="card-group">
+            <div class="card-inner">
+                <div class="card-title" id="label-balance">Баланс на месяц</div>
+                <div class="balance-val" id="month-balance">0 ₽</div>
+            </div>
+        </div>
+        <div class="card-group">
+            <div class="card-inner">
+                <div class="card-title" id="label-savings">Накопления</div>
+                <div class="balance-val" id="total-savings" style="color: var(--primary);">0 ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-group">
+        <div class="card-inner" style="padding-bottom: 0;">
+            <div class="card-title">Расходы по категориям</div>
+            <div class="chart-container"><canvas id="expenseChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <button class="btn btn-green" onclick="showForm('income')">+ Доход</button>
+        <button class="btn btn-red" onclick="showForm('expense')">- Расход</button>
+    </div>
+
+    <div class="section-header">
+        <h2 class="section-title">Постоянные</h2>
+        <button class="btn btn-primary btn-small" onclick="openModal('modal-fixed')">+ Добавить</button>
+    </div>
+    <div class="card-group" id="fixed-list"></div>
+
+    <div class="section-header">
+        <h2 class="section-title">Конверты</h2>
+        <button class="btn btn-text btn-small" onclick="openModal('modal-envelope')" style="margin:0;">+ Создать</button>
+    </div>
+    <div class="card-group" id="envelopes-list"></div>
+
+    <div class="section-header">
+        <h2 class="section-title">Вклады</h2>
+        <button class="btn btn-text btn-small" onclick="openModal('modal-deposit')" style="margin:0;">+ Добавить</button>
+    </div>
+    <div class="card-group" id="deposits-list"></div>
+</div>
+
+<div class="overlay" id="modal-tx">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="tx-title">Добавить</h2>
+            <button class="close-btn" onclick="closeModals()">✕</button>
+        </div>
+        <div class="form-group">
+            <label>Сумма (₽)</label>
+            <input type="number" id="tx-amount" placeholder="0" inputmode="decimal">
+        </div>
+        <div class="form-group">
+            <label>Категория</label>
+            <select id="tx-category"></select>
+            <input type="text" id="tx-category-new" placeholder="Новая категория" class="hidden" style="margin-top: 8px;">
+        </div>
+        <div class="form-group">
+            <label>Комментарий</label>
+            <input type="text" id="tx-comment" placeholder="Необязательно">
+        </div>
+        <input type="hidden" id="tx-type" value="expense">
+        <button class="btn btn-primary" onclick="saveTransaction()">Сохранить</button>
+    </div>
+</div>
+
+<div class="overlay" id="modal-fixed">
+    <div class="modal">
+        <div class="modal-header">
+            <h2>Постоянный расход</h2>
+            <button class="close-btn" onclick="closeModals()">✕</button>
+        </div>
+        <div class="form-group">
+            <label>Название (напр. Квартплата)</label>
+            <input type="text" id="fix-name" placeholder="Название">
+        </div>
+        <div class="form-group">
+            <label>Сумма (₽)</label>
+            <input type="number" id="fix-amount" placeholder="0" inputmode="decimal">
+        </div>
+        <button class="btn btn-primary" onclick="saveFixed()">Добавить</button>
+    </div>
+</div>
+
+<div class="overlay" id="modal-envelope">
+    <div class="modal">
+        <div class="modal-header">
+            <h2>Новый конверт</h2>
+            <button class="close-btn" onclick="closeModals()">✕</button>
+        </div>
+        <div class="form-group">
+            <label>Название (напр. Отпуск)</label>
+            <input type="text" id="env-name">
+        </div>
+        <div class="form-group">
+            <label>Цель (₽)</label>
+            <input type="number" id="env-target" inputmode="decimal">
+        </div>
+        <div class="form-group">
+            <label>Уже накоплено (₽)</label>
+            <input type="number" id="env-current" value="0" inputmode="decimal">
+        </div>
+        <button class="btn btn-primary" onclick="saveEnvelope()">Создать</button>
+    </div>
+</div>
+
+<div class="overlay" id="modal-deposit">
+    <div class="modal">
+        <div class="modal-header">
+            <h2>Новый вклад</h2>
+            <button class="close-btn" onclick="closeModals()">✕</button>
+        </div>
+        <div class="form-group">
+            <label>Название банка</label>
+            <input type="text" id="dep-name">
+        </div>
+        <div class="form-group">
+            <label>Сумма (₽)</label>
+            <input type="number" id="dep-amount" inputmode="decimal">
+        </div>
+        <div class="form-group">
+            <label>Дата окончания</label>
+            <input type="date" id="dep-end-date">
+        </div>
+        <div class="form-group">
+            <label>Ставка (% годовых)</label>
+            <input type="number" id="dep-rate" step="0.1" inputmode="decimal">
+        </div>
+        <button class="btn btn-primary" onclick="saveDeposit()">Добавить</button>
+    </div>
+</div>
+
+<div class="overlay" id="modal-settings">
+    <div class="modal" style="height: 80vh;">
+        <div class="modal-header">
+            <h2>Настройки</h2>
+            <button class="close-btn" onclick="closeModals()">✕</button>
+        </div>
+        
+        <div class="tabs">
+            <div class="tab active" onclick="switchSettingsTab('appearance', this)">Вид</div>
+            <div class="tab" onclick="switchSettingsTab('texts', this)">Тексты</div>
+        </div>
+
+        <div id="tab-appearance">
+            <div class="form-group">
+                <label>Базовые темы</label>
+                <select id="set-theme" onchange="applyTheme(this.value); saveSettings()">
+                    <option value="light">☀️ Светлая</option>
+                    <option value="dark">🌙 Темная</option>
+                    <option value="pink">🌸 Розовая</option>
+                    <option value="pink-dark">🌸🌙 Темно-розовая</option>
+                </select>
+            </div>
+            
+            <p style="font-size: 13px; color: var(--sub); margin-bottom: 8px;">Свои цвета (перезапишут базовую тему):</p>
+            
+            <div class="form-group">
+                <label>Цвет фона</label>
+                <input type="color" id="set-bg" onchange="applyCustomColors(); saveSettings()">
+            </div>
+            <div class="form-group">
+                <label>Цвет текста</label>
+                <input type="color" id="set-text" onchange="applyCustomColors(); saveSettings()">
+            </div>
+            <div class="form-group">
+                <label>Акцентный цвет (кнопки)</label>
+                <input type="color" id="set-primary" onchange="applyCustomColors(); saveSettings()">
+            </div>
+            
+            <button class="btn btn-text" onclick="resetCustomColors()">Сбросить свои цвета</button>
+        </div>
+
+        <div id="tab-texts" class="hidden">
+            <div class="form-group">
+                <label>Название приложения</label>
+                <input type="text" id="set-title" onchange="saveSettings()">
+            </div>
+            <div class="form-group">
+                <label>Заголовок "Баланс"</label>
+                <input type="text" id="set-label-balance" onchange="saveSettings()">
+            </div>
+            <div class="form-group">
+                <label>Заголовок "Накопления"</label>
+                <input type="text" id="set-label-savings" onchange="saveSettings()">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // Ваши реальные ключи из Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyBM6HGcnqZAIzMLHqgsWwdJpfMQ9dIv_04",
+      authDomain: "our-budget-9d47b.firebaseapp.com",
+      projectId: "our-budget-9d47b",
+      storageBucket: "our-budget-9d47b.firebasestorage.app",
+      messagingSenderId: "172827532488",
+      appId: "1:172827532488:web:979429034d17ae0f4719fd"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let allData = { transactions: [], envelopes: [], deposits: [], fixed: [] };
+    let currentSettings = { theme: 'light', bg: '', text: '', primary: '', title: 'Наш бюджет', labelBalance: 'Баланс на месяц', labelSavings: 'Накопления' };
+    let currentChart = null;
+
+    // Синхронизация настроек
+    onSnapshot(doc(db, "settings", "global"), (docSnap) => {
+        if (docSnap.exists()) {
+            currentSettings = { ...currentSettings, ...docSnap.data() };
+            applyAllSettingsToUI();
+        } else {
+            setDoc(doc(db, "settings", "global"), currentSettings);
+        }
+    });
+
+    onSnapshot(collection(db, "transactions"), (snapshot) => {
+        allData.transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderTransactionsUI();
+    });
+
+    onSnapshot(collection(db, "envelopes"), (snapshot) => {
+        allData.envelopes = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderEnvelopesUI();
+    });
+
+    onSnapshot(collection(db, "deposits"), (snapshot) => {
+        allData.deposits = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderDepositsUI();
+    });
+
+    onSnapshot(collection(db, "fixed"), (snapshot) => {
+        allData.fixed = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderFixedUI();
+    });
+
+    function applyAllSettingsToUI() {
+        document.getElementById('app-title').textContent = currentSettings.title;
+        document.getElementById('label-balance').textContent = currentSettings.labelBalance;
+        document.getElementById('label-savings').textContent = currentSettings.labelSavings;
+        
+        document.getElementById('set-title').value = currentSettings.title;
+        document.getElementById('set-label-balance').value = currentSettings.labelBalance;
+        document.getElementById('set-label-savings').value = currentSettings.labelSavings;
+        document.getElementById('set-theme').value = currentSettings.theme;
+
+        document.documentElement.setAttribute('data-theme', currentSettings.theme);
+
+        if (currentSettings.bg) {
+            document.documentElement.style.setProperty('--bg', currentSettings.bg);
+            document.getElementById('set-bg').value = currentSettings.bg;
+        } else {
+            document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+        }
+        
+        if (currentSettings.text) {
+            document.documentElement.style.setProperty('--text', currentSettings.text);
+            document.getElementById('set-text').value = currentSettings.text;
+        } else {
+            document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+        }
+
+        if (currentSettings.primary) {
+            document.documentElement.style.setProperty('--primary', currentSettings.primary);
+            document.getElementById('set-primary').value = currentSettings.primary;
+        } else {
+            document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        }
+    }
+
+    function calculateTotals() {
+        const txs = allData.transactions || [];
+        const now = new Date();
+        let monthIncome = 0, monthExpense = 0;
+        const expenseByCategory = {};
+
+        txs.forEach(t => {
+            const date = new Date(t.date);
+            if (date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) {
+                if (t.type === 'income') monthIncome += parseFloat(t.amount);
+                if (t.type === 'expense') {
+                    monthExpense += parseFloat(t.amount);
+                    expenseByCategory[t.category] = (expenseByCategory[t.category] || 0) + parseFloat(t.amount);
+                }
+            }
+        });
+
+        let totalSavings = 0;
+        (allData.envelopes || []).forEach(env => totalSavings += parseFloat(env.current) || 0);
+        (allData.deposits || []).forEach(dep => totalSavings += parseFloat(dep.amount) || 0);
+
+        const monthBalance = monthIncome - monthExpense;
+        
+        const mbEl = document.getElementById('month-balance');
+        mbEl.textContent = formatMoney(monthBalance);
+        mbEl.className = 'balance-val ' + (monthBalance >= 0 ? 'positive' : 'negative');
+        
+        document.getElementById('total-savings').textContent = formatMoney(totalSavings);
+
+        renderChart(expenseByCategory);
+    }
+
+    function renderTransactionsUI() {
+        calculateTotals();
+        populateCategories();
+    }
+
+    function renderChart(data) {
+        const canvas = document.getElementById('expenseChart');
+        if (!canvas) return;
+        if (currentChart) currentChart.destroy();
+        
+        const labels = Object.keys(data);
+        const values = Object.values(data);
+        const isDark = currentSettings.theme.includes('dark') || (currentSettings.bg && currentSettings.bg === '#000000');
+        
+        if (labels.length === 0) { 
+            canvas.parentElement.innerHTML = '<div style="text-align:center; padding: 40px 0; color: var(--sub); font-size:15px; font-weight: 500;">Нет расходов в этом месяце</div>'; 
+            return; 
+        }
+        
+        if(canvas.parentElement.innerHTML !== '<canvas id="expenseChart"></canvas>') {
+            canvas.parentElement.innerHTML = '<canvas id="expenseChart"></canvas>';
+        }
+        const newCanvas = document.getElementById('expenseChart');
+
+        currentChart = new Chart(newCanvas, {
+            type: 'doughnut',
+            data: { labels: labels, datasets: [{ data: values, backgroundColor: ['#ff2d55', '#ff9500', '#5856d6', '#34c759', '#007aff', '#af52de'], borderWidth: 0 }] },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom', labels: { padding: 20, color: isDark ? '#ffffff' : '#000000', font: {size: 13, family: 'system-ui'} } } } }
+        });
+    }
+
+    function renderEnvelopesUI() {
+        const div = document.getElementById('envelopes-list');
+        if (!allData.envelopes || allData.envelopes.length === 0) {
+            div.innerHTML = '<div class="list-item" style="color: var(--sub); justify-content: center;">У вас пока нет конвертов</div>';
+            return;
+        }
+        div.innerHTML = allData.envelopes.map(row => {
+            const percent = row.target > 0 ? Math.min((row.current / row.target) * 100, 100) : 0;
+            return `<div class="list-item">
+                <div class="list-item-info" style="width: 100%;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                        <h4>${row.name}</h4>
+                        <span class="list-item-val">${formatMoney(row.current)}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <p>Цель: ${formatMoney(row.target)}</p>
+                        <p style="color: var(--primary); font-weight: 600;">${percent.toFixed(0)}%</p>
+                    </div>
+                    <div class="progress-bg"><div class="progress-fill" style="width: ${percent}%;"></div></div>
+                </div>
+            </div>`;
+        }).join('');
+        calculateTotals();
+    }
+
+    function renderDepositsUI() {
+        const div = document.getElementById('deposits-list');
+        if (!allData.deposits || allData.deposits.length === 0) {
+            div.innerHTML = '<div class="list-item" style="color: var(--sub); justify-content: center;">У вас пока нет вкладов</div>';
+            return;
+        }
+        div.innerHTML = allData.deposits.map(row => {
+            const endDate = row.endDate ? new Date(row.endDate) : null;
+            let daysLeft = '—';
+            if (endDate) daysLeft = Math.ceil((endDate - new Date()) / (1000 * 60 * 60 * 24));
+            
+            const endOfMonth = parseFloat(row.amount) + (parseFloat(row.amount) * (parseFloat(row.rate) / 100 / 12));
+            
+            return `<div class="list-item">
+                <div class="list-item-info">
+                    <h4>${row.name}</h4>
+                    <p>${row.rate}% • ${daysLeft > 0 ? 'осталось ' + daysLeft + ' дн.' : 'завершен'}</p>
+                </div>
+                <div>
+                    <span class="list-item-val">${formatMoney(row.amount)}</span>
+                    <p style="margin: 4px 0 0; font-size: 12px; color: var(--sub); text-align: right;">К концу мес: +${formatMoney(endOfMonth - parseFloat(row.amount))}</p>
+                </div>
+            </div>`;
+        }).join('');
+        calculateTotals();
+    }
+    
+    function renderFixedUI() {
+        const div = document.getElementById('fixed-list');
+        if (!allData.fixed || allData.fixed.length === 0) {
+            div.innerHTML = '<div class="list-item" style="color: var(--sub); justify-content: center;">Нет постоянных расходов</div>';
+            return;
+        }
+        div.innerHTML = allData.fixed.map(row => `
+            <div class="list-item">
+                <div class="list-item-info">
+                    <h4>${row.name}</h4>
+                </div>
+                <div style="display:flex; align-items:center; gap: 16px;">
+                    <span class="list-item-val">${formatMoney(row.amount)}</span>
+                    <button onclick="deleteFixed('${row.id}')" style="background: none; border: none; color: var(--red); font-size: 20px; cursor: pointer; padding: 0;">×</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function populateCategories() {
+        const select = document.getElementById('tx-category');
+        const defaultCats = ['Продукты', 'Жилье', 'Транспорт', 'Развлечения', 'Здоровье', 'Связь', 'Одежда', 'Подарки', 'Другое'];
+        const historyCats = (allData.transactions || []).map(r => r.category).filter(c => c);
+        const allCats = [...new Set([...defaultCats, ...historyCats])];
+        
+        select.innerHTML = allCats.map(c => `<option value="${c}">${c}</option>`).join('') + 
+            `<option value="new" style="font-weight:bold; color:var(--primary);">+ Своя категория...</option>`;
+            
+        select.onchange = function() {
+            const newInput = document.getElementById('tx-category-new');
+            if(this.value === 'new') {
+                newInput.classList.remove('hidden');
+                newInput.focus();
+            } else {
+                newInput.classList.add('hidden');
+                newInput.value = '';
+            }
+        };
+    }
+
+    window.saveTransaction = async function() {
+        const amount = parseFloat(document.getElementById('tx-amount').value);
+        let category = document.getElementById('tx-category').value;
+        const newCat = document.getElementById('tx-category-new').value.trim();
+        if (category === 'new' && newCat) category = newCat;
+        
+        if (!amount || !category) return alert('Заполните поля');
+        
+        const tx = {
+            date: new Date().toISOString().split('T')[0],
+            type: document.getElementById('tx-type').value,
+            category: category,
+            amount: amount,
+            comment: document.getElementById('tx-comment').value,
+            createdAt: new Date()
+        };
+        
+        closeModals();
+        await addDoc(collection(db, "transactions"), tx);
+    };
+
+    window.saveEnvelope = async function() {
+        const name = document.getElementById('env-name').value.trim();
+        const target = parseFloat(document.getElementById('env-target').value);
+        const current = parseFloat(document.getElementById('env-current').value) || 0;
+        if (!name || !target) return alert('Заполните поля');
+        
+        closeModals();
+        await addDoc(collection(db, "envelopes"), { name, target, current, createdAt: new Date() });
+    };
+
+    window.saveDeposit = async function() {
+        const name = document.getElementById('dep-name').value.trim();
+        const amount = parseFloat(document.getElementById('dep-amount').value);
+        const endDate = document.getElementById('dep-end-date').value;
+        const rate = parseFloat(document.getElementById('dep-rate').value) || 0;
+        if (!name || !amount || !endDate) return alert('Заполните поля');
+        
+        closeModals();
+        await addDoc(collection(db, "deposits"), { name, amount, endDate, rate, createdAt: new Date() });
+    };
+    
+    window.saveFixed = async function() {
+        const name = document.getElementById('fix-name').value.trim();
+        const amount = parseFloat(document.getElementById('fix-amount').value);
+        if (!name || !amount) return alert('Заполните поля');
+        
+        closeModals();
+        await addDoc(collection(db, "fixed"), { name, amount, createdAt: new Date() });
+        
+        document.getElementById('fix-name').value = '';
+        document.getElementById('fix-amount').value = '';
+    };
+    
+    window.deleteFixed = async function(id) {
+        if(confirm('Удалить этот расход?')) {
+            await deleteDoc(doc(db, "fixed", id));
+        }
+    };
+
+    window.saveSettings = async function() {
+        const settings = {
+            theme: document.getElementById('set-theme').value,
+            bg: document.getElementById('set-bg').value,
+            text: document.getElementById('set-text').value,
+            primary: document.getElementById('set-primary').value,
+            title: document.getElementById('set-title').value,
+            labelBalance: document.getElementById('set-label-balance').value,
+            labelSavings: document.getElementById('set-label-savings').value
+        };
+        await setDoc(doc(db, "settings", "global"), settings);
+    };
+
+    window.openModal = function(id) { document.getElementById(id).classList.add('active'); }
+    window.closeModals = function() { document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active')); }
+
+    window.showForm = function(type) {
+        document.getElementById('tx-title').textContent = type === 'income' ? 'Добавить доход' : 'Добавить расход';
+        document.getElementById('tx-type').value = type;
+        document.getElementById('tx-amount').value = '';
+        document.getElementById('tx-comment').value = '';
+        document.getElementById('tx-category-new').value = '';
+        document.getElementById('tx-category').value = 'Продукты';
+        document.getElementById('tx-category-new').classList.add('hidden');
+        openModal('modal-tx');
+    }
+
+    window.switchSettingsTab = function(tabId, btn) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-appearance').classList.add('hidden');
+        document.getElementById('tab-texts').classList.add('hidden');
+        document.getElementById('tab-' + tabId).classList.remove('hidden');
+    }
+
+    window.applyTheme = function(themeName) {
+        document.documentElement.setAttribute('data-theme', themeName);
+        document.documentElement.style.removeProperty('--bg');
+        document.documentElement.style.removeProperty('--text');
+        document.documentElement.style.removeProperty('--primary');
+        setTimeout(() => {
+            document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+            document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+            document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        }, 100);
+    }
+
+    window.applyCustomColors = function() {
+        const bg = document.getElementById('set-bg').value;
+        const text = document.getElementById('set-text').value;
+        const primary = document.getElementById('set-primary').value;
+        
+        document.documentElement.style.setProperty('--bg', bg);
+        document.documentElement.style.setProperty('--text', text);
+        document.documentElement.style.setProperty('--primary', primary);
+    }
+
+    window.resetCustomColors = function() {
+        document.documentElement.style.removeProperty('--bg');
+        document.documentElement.style.removeProperty('--text');
+        document.documentElement.style.removeProperty('--primary');
+        saveSettings();
+        setTimeout(applyAllSettingsToUI, 100);
+    }
+
+    function formatMoney(val) { return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val); }
+</script>
+</body>
+</html>
