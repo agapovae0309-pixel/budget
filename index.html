@@ -55,7 +55,8 @@
         .btn-text { background: transparent; color: var(--primary); margin-top: 8px; font-size: 16px; }
         .btn-small { width: auto; padding: 8px 16px; font-size: 14px; border-radius: 10px; }
 
-        .chart-container { position: relative; height: 240px; width: 100%; padding: 10px; }
+        .chart-container { position: relative; height: 240px; width: 100%; padding: 10px; display: flex; align-items: center; justify-content: center; }
+        .chart-container canvas { max-height: 100%; }
 
         .list-item { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border); }
         .list-item:last-child { border-bottom: none; }
@@ -88,6 +89,8 @@
         .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
         .tab { flex: 1; text-align: center; padding: 10px; background: var(--input-bg); border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--sub); transition: 0.2s; }
         .tab.active { background: var(--primary); color: white; }
+        
+        .no-data-msg { color: var(--sub); font-size: 15px; font-weight: 500; text-align: center; }
     </style>
 </head>
 <body>
@@ -115,7 +118,10 @@
     <div class="card-group">
         <div class="card-inner" style="padding-bottom: 0;">
             <div class="card-title">Расходы по категориям</div>
-            <div class="chart-container"><canvas id="expenseChart"></canvas></div>
+            <div class="chart-container" id="chart-wrapper">
+                <canvas id="expenseChart"></canvas>
+                <div id="no-chart-data" class="no-data-msg" style="display: none;">Нет расходов в этом месяце</div>
+            </div>
         </div>
     </div>
 
@@ -295,7 +301,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
-    // Ваши реальные ключи из Firebase
+    // ВАШИ КЛЮЧИ FIREBASE
     const firebaseConfig = {
       apiKey: "AIzaSyBM6HGcnqZAIzMLHqgsWwdJpfMQ9dIv_04",
       authDomain: "our-budget-9d47b.firebaseapp.com",
@@ -322,19 +328,23 @@
         }
     });
 
+    // Синхронизация данных
     onSnapshot(collection(db, "transactions"), (snapshot) => {
         allData.transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderTransactionsUI();
+        calculateTotals(); // Обновляем баланс и график
+        populateCategories();
     });
 
     onSnapshot(collection(db, "envelopes"), (snapshot) => {
         allData.envelopes = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         renderEnvelopesUI();
+        calculateTotals();
     });
 
     onSnapshot(collection(db, "deposits"), (snapshot) => {
         allData.deposits = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         renderDepositsUI();
+        calculateTotals();
     });
 
     onSnapshot(collection(db, "fixed"), (snapshot) => {
@@ -342,6 +352,7 @@
         renderFixedUI();
     });
 
+    // Применение всех настроек
     function applyAllSettingsToUI() {
         document.getElementById('app-title').textContent = currentSettings.title;
         document.getElementById('label-balance').textContent = currentSettings.labelBalance;
@@ -354,26 +365,33 @@
 
         document.documentElement.setAttribute('data-theme', currentSettings.theme);
 
+        // Обработка кастомных цветов
         if (currentSettings.bg) {
             document.documentElement.style.setProperty('--bg', currentSettings.bg);
             document.getElementById('set-bg').value = currentSettings.bg;
         } else {
-            document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+            document.documentElement.style.removeProperty('--bg');
+            setTimeout(() => { document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); }, 50);
         }
         
         if (currentSettings.text) {
             document.documentElement.style.setProperty('--text', currentSettings.text);
             document.getElementById('set-text').value = currentSettings.text;
         } else {
-            document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+            document.documentElement.style.removeProperty('--text');
+            setTimeout(() => { document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim(); }, 50);
         }
 
         if (currentSettings.primary) {
             document.documentElement.style.setProperty('--primary', currentSettings.primary);
             document.getElementById('set-primary').value = currentSettings.primary;
         } else {
-            document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+            document.documentElement.style.removeProperty('--primary');
+            setTimeout(() => { document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(); }, 50);
         }
+        
+        // Перерисовываем график под новую тему
+        calculateTotals();
     }
 
     function calculateTotals() {
@@ -408,31 +426,28 @@
         renderChart(expenseByCategory);
     }
 
-    function renderTransactionsUI() {
-        calculateTotals();
-        populateCategories();
-    }
-
     function renderChart(data) {
         const canvas = document.getElementById('expenseChart');
-        if (!canvas) return;
+        const noDataDiv = document.getElementById('no-chart-data');
+        
         if (currentChart) currentChart.destroy();
         
         const labels = Object.keys(data);
         const values = Object.values(data);
-        const isDark = currentSettings.theme.includes('dark') || (currentSettings.bg && currentSettings.bg === '#000000');
+        const isDark = document.documentElement.getAttribute('data-theme').includes('dark');
         
+        // Если нет данных, показываем текст, скрываем график
         if (labels.length === 0) { 
-            canvas.parentElement.innerHTML = '<div style="text-align:center; padding: 40px 0; color: var(--sub); font-size:15px; font-weight: 500;">Нет расходов в этом месяце</div>'; 
+            canvas.style.display = 'none';
+            noDataDiv.style.display = 'block';
             return; 
         }
         
-        if(canvas.parentElement.innerHTML !== '<canvas id="expenseChart"></canvas>') {
-            canvas.parentElement.innerHTML = '<canvas id="expenseChart"></canvas>';
-        }
-        const newCanvas = document.getElementById('expenseChart');
+        // Если данные есть, скрываем текст, показываем график
+        canvas.style.display = 'block';
+        noDataDiv.style.display = 'none';
 
-        currentChart = new Chart(newCanvas, {
+        currentChart = new Chart(canvas, {
             type: 'doughnut',
             data: { labels: labels, datasets: [{ data: values, backgroundColor: ['#ff2d55', '#ff9500', '#5856d6', '#34c759', '#007aff', '#af52de'], borderWidth: 0 }] },
             options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom', labels: { padding: 20, color: isDark ? '#ffffff' : '#000000', font: {size: 13, family: 'system-ui'} } } } }
@@ -461,7 +476,6 @@
                 </div>
             </div>`;
         }).join('');
-        calculateTotals();
     }
 
     function renderDepositsUI() {
@@ -488,7 +502,6 @@
                 </div>
             </div>`;
         }).join('');
-        calculateTotals();
     }
     
     function renderFixedUI() {
@@ -516,9 +529,16 @@
         const historyCats = (allData.transactions || []).map(r => r.category).filter(c => c);
         const allCats = [...new Set([...defaultCats, ...historyCats])];
         
+        // Сохраняем текущий выбор, если он есть
+        const currentVal = select.value;
+        
         select.innerHTML = allCats.map(c => `<option value="${c}">${c}</option>`).join('') + 
             `<option value="new" style="font-weight:bold; color:var(--primary);">+ Своя категория...</option>`;
             
+        if (allCats.includes(currentVal)) {
+            select.value = currentVal;
+        }
+
         select.onchange = function() {
             const newInput = document.getElementById('tx-category-new');
             if(this.value === 'new') {
@@ -635,6 +655,7 @@
             document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
             document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
             document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+            calculateTotals(); // Обновить цвет текста на графике
         }, 100);
     }
 
@@ -646,14 +667,32 @@
         document.documentElement.style.setProperty('--bg', bg);
         document.documentElement.style.setProperty('--text', text);
         document.documentElement.style.setProperty('--primary', primary);
+        
+        // Обновляем график, если тема изменилась
+        calculateTotals(); 
     }
 
     window.resetCustomColors = function() {
+        // Убираем кастомные цвета с экрана
         document.documentElement.style.removeProperty('--bg');
         document.documentElement.style.removeProperty('--text');
         document.documentElement.style.removeProperty('--primary');
-        saveSettings();
-        setTimeout(applyAllSettingsToUI, 100);
+        
+        // Отправляем в Firebase пустые строки (это сотрет кастомные цвета)
+        const settings = {
+            theme: document.getElementById('set-theme').value,
+            bg: "",
+            text: "",
+            primary: "",
+            title: document.getElementById('set-title').value,
+            labelBalance: document.getElementById('set-label-balance').value,
+            labelSavings: document.getElementById('set-label-savings').value
+        };
+        
+        setDoc(doc(db, "settings", "global"), settings).then(() => {
+            // Синхронизируем базу и перерисовываем интерфейс
+            setTimeout(applyAllSettingsToUI, 100);
+        });
     }
 
     function formatMoney(val) { return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val); }
