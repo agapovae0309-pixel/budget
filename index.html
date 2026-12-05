@@ -9,25 +9,23 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
     <style>
+        /* Светлая тема (по умолчанию) */
         :root {
             --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #8e8e93;
             --green: #34c759; --red: #ff3b30; --primary: #007aff; --border: #e5e5ea;
             --input-bg: #f2f2f7;
         }
+        /* Темная тема */
         [data-theme="dark"] {
             --bg: #000000; --card: #1c1c1e; --text: #ffffff; --sub: #8e8e93;
             --green: #30d158; --red: #ff453a; --primary: #0a84ff; --border: #38383a;
             --input-bg: #2c2c2e;
         }
-        [data-theme="pink"] {
-            --bg: #fff0f5; --card: #ffffff; --text: #000000; --sub: #8e8e93;
-            --green: #34c759; --red: #ff3b30; --primary: #ff2d55; --border: #ffe4e9;
-            --input-bg: #fff0f5;
-        }
-        [data-theme="pink-dark"] {
-            --bg: #1a1114; --card: #2a1a20; --text: #ffffff; --sub: #a08e93;
-            --green: #30d158; --red: #ff453a; --primary: #ff375f; --border: #4a2a35;
-            --input-bg: #2a1a20;
+        /* Бордовая тема */
+        [data-theme="burgundy"] {
+            --bg: #2b0b12; --card: #3f111b; --text: #ffffff; --sub: #b88a93;
+            --green: #30d158; --red: #ff453a; --primary: #ff4d6d; --border: #541723;
+            --input-bg: #3f111b;
         }
 
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -77,13 +75,12 @@
         .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
         .modal-header h2 { margin: 0; font-size: 22px; font-weight: 700; }
         .close-btn { background: #e5e5ea; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; color: #8e8e93; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-        [data-theme="dark"] .close-btn, [data-theme="pink-dark"] .close-btn { background: #38383a; color: #8e8e93; }
+        [data-theme="dark"] .close-btn, [data-theme="burgundy"] .close-btn { background: #38383a; color: #8e8e93; }
 
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--sub); margin-bottom: 8px; text-transform: uppercase; }
         .form-group input, .form-group select { width: 100%; padding: 16px; border: none; border-radius: 12px; font-size: 17px; background: var(--input-bg); color: var(--text); -webkit-appearance: none; font-family: inherit; }
         .form-group input:focus, .form-group select:focus { outline: 2px solid var(--primary); }
-        .form-group input[type="color"] { padding: 0; border: none; width: 100%; height: 50px; border-radius: 12px; cursor: pointer; }
 
         .hidden { display: none !important; }
         .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
@@ -253,31 +250,13 @@
 
         <div id="tab-appearance">
             <div class="form-group">
-                <label>Базовые темы</label>
+                <label>Тема оформления</label>
                 <select id="set-theme" onchange="applyTheme(this.value); saveSettings()">
                     <option value="light">☀️ Светлая</option>
                     <option value="dark">🌙 Темная</option>
-                    <option value="pink">🌸 Розовая</option>
-                    <option value="pink-dark">🌸🌙 Темно-розовая</option>
+                    <option value="burgundy">🍷 Бордовая</option>
                 </select>
             </div>
-            
-            <p style="font-size: 13px; color: var(--sub); margin-bottom: 8px;">Свои цвета (перезапишут базовую тему):</p>
-            
-            <div class="form-group">
-                <label>Цвет фона</label>
-                <input type="color" id="set-bg" onchange="applyCustomColors(); saveSettings()">
-            </div>
-            <div class="form-group">
-                <label>Цвет текста</label>
-                <input type="color" id="set-text" onchange="applyCustomColors(); saveSettings()">
-            </div>
-            <div class="form-group">
-                <label>Акцентный цвет (кнопки)</label>
-                <input type="color" id="set-primary" onchange="applyCustomColors(); saveSettings()">
-            </div>
-            
-            <button class="btn btn-text" onclick="resetCustomColors()">Сбросить свои цвета</button>
         </div>
 
         <div id="tab-texts" class="hidden">
@@ -299,7 +278,7 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     // ВАШИ КЛЮЧИ FIREBASE
     const firebaseConfig = {
@@ -315,13 +294,17 @@
     const db = getFirestore(app);
 
     let allData = { transactions: [], envelopes: [], deposits: [], fixed: [] };
-    let currentSettings = { theme: 'light', bg: '', text: '', primary: '', title: 'Наш бюджет', labelBalance: 'Баланс на месяц', labelSavings: 'Накопления' };
+    let currentSettings = { theme: 'light', title: 'Наш бюджет', labelBalance: 'Баланс на месяц', labelSavings: 'Накопления' };
     let currentChart = null;
 
     // Синхронизация настроек
     onSnapshot(doc(db, "settings", "global"), (docSnap) => {
         if (docSnap.exists()) {
             currentSettings = { ...currentSettings, ...docSnap.data() };
+            // Защита от старых сохраненных тем
+            if(!['light', 'dark', 'burgundy'].includes(currentSettings.theme)) {
+                currentSettings.theme = 'light';
+            }
             applyAllSettingsToUI();
         } else {
             setDoc(doc(db, "settings", "global"), currentSettings);
@@ -331,7 +314,7 @@
     // Синхронизация данных
     onSnapshot(collection(db, "transactions"), (snapshot) => {
         allData.transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        calculateTotals(); // Обновляем баланс и график
+        calculateTotals(); 
         populateCategories();
     });
 
@@ -352,7 +335,7 @@
         renderFixedUI();
     });
 
-    // Применение всех настроек
+    // Применение настроек
     function applyAllSettingsToUI() {
         document.getElementById('app-title').textContent = currentSettings.title;
         document.getElementById('label-balance').textContent = currentSettings.labelBalance;
@@ -364,34 +347,8 @@
         document.getElementById('set-theme').value = currentSettings.theme;
 
         document.documentElement.setAttribute('data-theme', currentSettings.theme);
-
-        // Обработка кастомных цветов
-        if (currentSettings.bg) {
-            document.documentElement.style.setProperty('--bg', currentSettings.bg);
-            document.getElementById('set-bg').value = currentSettings.bg;
-        } else {
-            document.documentElement.style.removeProperty('--bg');
-            setTimeout(() => { document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); }, 50);
-        }
         
-        if (currentSettings.text) {
-            document.documentElement.style.setProperty('--text', currentSettings.text);
-            document.getElementById('set-text').value = currentSettings.text;
-        } else {
-            document.documentElement.style.removeProperty('--text');
-            setTimeout(() => { document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim(); }, 50);
-        }
-
-        if (currentSettings.primary) {
-            document.documentElement.style.setProperty('--primary', currentSettings.primary);
-            document.getElementById('set-primary').value = currentSettings.primary;
-        } else {
-            document.documentElement.style.removeProperty('--primary');
-            setTimeout(() => { document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(); }, 50);
-        }
-        
-        // Перерисовываем график под новую тему
-        calculateTotals();
+        calculateTotals(); // Обновляем график под новую тему
     }
 
     function calculateTotals() {
@@ -434,16 +391,15 @@
         
         const labels = Object.keys(data);
         const values = Object.values(data);
-        const isDark = document.documentElement.getAttribute('data-theme').includes('dark');
+        const currentTheme = document.documentElement.getAttribute('data-theme');
+        const isDark = currentTheme === 'dark' || currentTheme === 'burgundy';
         
-        // Если нет данных, показываем текст, скрываем график
         if (labels.length === 0) { 
             canvas.style.display = 'none';
             noDataDiv.style.display = 'block';
             return; 
         }
         
-        // Если данные есть, скрываем текст, показываем график
         canvas.style.display = 'block';
         noDataDiv.style.display = 'none';
 
@@ -529,9 +485,7 @@
         const historyCats = (allData.transactions || []).map(r => r.category).filter(c => c);
         const allCats = [...new Set([...defaultCats, ...historyCats])];
         
-        // Сохраняем текущий выбор, если он есть
         const currentVal = select.value;
-        
         select.innerHTML = allCats.map(c => `<option value="${c}">${c}</option>`).join('') + 
             `<option value="new" style="font-weight:bold; color:var(--primary);">+ Своя категория...</option>`;
             
@@ -614,9 +568,6 @@
     window.saveSettings = async function() {
         const settings = {
             theme: document.getElementById('set-theme').value,
-            bg: document.getElementById('set-bg').value,
-            text: document.getElementById('set-text').value,
-            primary: document.getElementById('set-primary').value,
             title: document.getElementById('set-title').value,
             labelBalance: document.getElementById('set-label-balance').value,
             labelSavings: document.getElementById('set-label-savings').value
@@ -648,51 +599,7 @@
 
     window.applyTheme = function(themeName) {
         document.documentElement.setAttribute('data-theme', themeName);
-        document.documentElement.style.removeProperty('--bg');
-        document.documentElement.style.removeProperty('--text');
-        document.documentElement.style.removeProperty('--primary');
-        setTimeout(() => {
-            document.getElementById('set-bg').value = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-            document.getElementById('set-text').value = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
-            document.getElementById('set-primary').value = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-            calculateTotals(); // Обновить цвет текста на графике
-        }, 100);
-    }
-
-    window.applyCustomColors = function() {
-        const bg = document.getElementById('set-bg').value;
-        const text = document.getElementById('set-text').value;
-        const primary = document.getElementById('set-primary').value;
-        
-        document.documentElement.style.setProperty('--bg', bg);
-        document.documentElement.style.setProperty('--text', text);
-        document.documentElement.style.setProperty('--primary', primary);
-        
-        // Обновляем график, если тема изменилась
-        calculateTotals(); 
-    }
-
-    window.resetCustomColors = function() {
-        // Убираем кастомные цвета с экрана
-        document.documentElement.style.removeProperty('--bg');
-        document.documentElement.style.removeProperty('--text');
-        document.documentElement.style.removeProperty('--primary');
-        
-        // Отправляем в Firebase пустые строки (это сотрет кастомные цвета)
-        const settings = {
-            theme: document.getElementById('set-theme').value,
-            bg: "",
-            text: "",
-            primary: "",
-            title: document.getElementById('set-title').value,
-            labelBalance: document.getElementById('set-label-balance').value,
-            labelSavings: document.getElementById('set-label-savings').value
-        };
-        
-        setDoc(doc(db, "settings", "global"), settings).then(() => {
-            // Синхронизируем базу и перерисовываем интерфейс
-            setTimeout(applyAllSettingsToUI, 100);
-        });
+        calculateTotals(); // Перерисовываем график, чтобы текст был контрастным
     }
 
     function formatMoney(val) { return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val); }
